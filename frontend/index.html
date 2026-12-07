@@ -9,13 +9,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-  <link rel="icon" type="image/png" href="images/SkillBridge Student Growth Logo.png" />
+  <link rel="icon" type="image/png" href="images/Mint Graduation Bridge Icon.png" />
   
   <!-- Prevent theme flashing on page load -->
   <script>
     (function () {
       try {
-        var theme = localStorage.getItem("skillbridge_theme") || "system";
+        var theme = localStorage.getItem("skillbridge_theme") || "dark";
         var isDark = false;
         if (theme === "dark") {
           isDark = true;
@@ -33,7 +33,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body>
   <!-- Header / Navigation -->
@@ -41,7 +41,7 @@
     <div class="nav-container">
       <a href="#" class="brand" aria-label="SkillBridge Home">
         <div class="logo-wrapper">
-          <img src="images/SkillBridge Student Growth Logo.png" alt="SkillBridge Logo" class="brand-logo" />
+          <img src="images/Mint Graduation Bridge Icon.png" alt="SkillBridge Logo" class="brand-logo" />
         </div>
         <div class="brand-text">
           <span class="brand-title">SkillBridge</span>
@@ -82,50 +82,50 @@
     </div>
   </header>
 
-  <!-- Main Content Container -->
-  <main class="main-wrapper">
+  <!-- Full-Bleed Atmospheric Hero Section -->
+  <section class="hero-section">
+    <div class="hero-header-box">
+      <div class="hero-tag">
+        <i class="fa-solid fa-chart-line"></i>
+        <span>Career Diagnostic Platform</span>
+      </div>
+      <h1 class="hero-title">
+        Bridge the gap between your resume and your <span class="hero-accent">target role.</span>
+      </h1>
+      <p class="hero-subtitle">
+        Benchmark your demonstrated experience against industry requirements or a custom job description. Identify critical skill gaps, inspect verified evidence, and generate an actionable weekly curriculum.
+      </p>
 
-    <!-- Hero Section -->
-    <section class="hero-section">
-      <div class="hero-header-box">
-        <div class="hero-tag">
-          <i class="fa-solid fa-compass"></i>
-          <span>Career Diagnostic Platform</span>
+      <!-- Clean Recruitment Tech Value Highlights -->
+      <div class="hero-highlights">
+        <div class="highlight-item">
+          <span class="highlight-bullet"><i class="fa-solid fa-check"></i></span>
+          <span>Semantic Gap Diagnostic</span>
         </div>
-        <h1 class="hero-title">
-          Bridge the gap between your resume and your target role.
-        </h1>
-        <p class="hero-subtitle">
-          Benchmark your demonstrated experience against industry requirements or a custom job description. Identify critical skill gaps, inspect verified evidence, and generate an actionable weekly curriculum.
-        </p>
-
-        <!-- Clean Recruitment Tech Value Highlights -->
-        <div class="hero-highlights">
-          <div class="highlight-item">
-            <span class="highlight-bullet"><i class="fa-solid fa-check"></i></span>
-            <span>Semantic Gap Diagnostic</span>
-          </div>
-          <div class="highlight-item">
-            <span class="highlight-bullet"><i class="fa-solid fa-check"></i></span>
-            <span>Verified Resume Evidence</span>
-          </div>
-          <div class="highlight-item">
-            <span class="highlight-bullet"><i class="fa-solid fa-check"></i></span>
-            <span>Curated Weekly Roadmap</span>
-          </div>
-          <div class="highlight-item">
-            <span class="highlight-bullet"><i class="fa-solid fa-check"></i></span>
-            <span>Spreadsheet Export (.xlsx)</span>
-          </div>
+        <div class="highlight-item">
+          <span class="highlight-bullet"><i class="fa-solid fa-check"></i></span>
+          <span>Verified Resume Evidence</span>
         </div>
-
-        <div class="hero-action-row">
-          <a href="#analyzeSection" class="btn btn-primary btn-lg">
-            <i class="fa-solid fa-bolt"></i> Start Free Assessment
-          </a>
+        <div class="highlight-item">
+          <span class="highlight-bullet"><i class="fa-solid fa-check"></i></span>
+          <span>Curated Weekly Roadmap</span>
+        </div>
+        <div class="highlight-item">
+          <span class="highlight-bullet"><i class="fa-solid fa-check"></i></span>
+          <span>Spreadsheet Export (.xlsx)</span>
         </div>
       </div>
-    </section>
+
+      <div class="hero-action-row">
+        <a href="#analyzeSection" class="btn btn-primary btn-lg hero-cta-btn">
+          <i class="fa-solid fa-bolt"></i> Start Free Assessment
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Content Container -->
+  <main class="main-wrapper">
 
     <!-- Section 1: Ingestion Studio -->
     <section id="analyzeSection" class="section-container">
@@ -231,6 +231,10 @@
 
           <!-- Submit CTA Row -->
           <div class="form-action-row">
+            <label class="hitl-toggle-label" for="hitlToggle">
+              <input type="checkbox" id="hitlToggle" class="hitl-toggle-checkbox" checked />
+              <span>Verify extracted &amp; missing skills before finalizing report (Human-in-the-Loop)</span>
+            </label>
             <button type="submit" class="btn btn-primary" id="submitBtn">
               <span class="btn-text">
                 <i class="fa-solid fa-chart-line"></i> Run Career Diagnostic
@@ -268,6 +272,106 @@
             <span class="step-icon"><i class="fa-solid fa-scale-balanced"></i></span>
             <span class="step-text">Skill Gap Diagnosis</span>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Human-in-the-Loop Skill Verification Section -->
+    <section class="hitl-review-section hidden" id="hitlReviewSection" aria-live="polite">
+      <div class="bento-card hitl-review-card">
+        <div class="hitl-header">
+          <div class="step-indicator">
+            <span class="step-num">02</span>
+            <div class="step-title-group">
+              <span class="section-eyebrow">Human-in-the-Loop Verification</span>
+              <h2 class="step-title">Verify Extracted &amp; Mapped Skills</h2>
+              <p class="studio-desc">
+                Review what the AI extracted from your resume and target requirements. Mark any missing skills you already possess so they are excluded from your learning roadmap.
+              </p>
+            </div>
+          </div>
+          <div class="hitl-meta-summary">
+            <span class="meta-pill"><i class="fa-solid fa-briefcase"></i> <span id="hitlMetaRole">Role</span></span>
+            <span class="meta-pill"><i class="fa-solid fa-file"></i> <span id="hitlMetaFile">Resume</span></span>
+            <span class="meta-pill hitl-score-pill">Initial Fit: <strong id="hitlInitialScore">0%</strong></span>
+          </div>
+        </div>
+
+        <div class="hitl-grid">
+          <!-- Column 1: Missing Skills Confirmation -->
+          <div class="hitl-panel">
+            <div class="hitl-panel-header">
+              <div>
+                <h3 class="hitl-panel-title">Unmatched / Missing Skills</h3>
+                <p class="hitl-panel-subtitle">Select any skill below that you already have (if the LLM missed it during mapping).</p>
+              </div>
+              <span class="count-pill" id="hitlConfirmedCount">0 confirmed</span>
+            </div>
+            <div class="hitl-missing-list" id="hitlMissingList">
+              <!-- Dynamically populated checkboxes -->
+            </div>
+          </div>
+
+          <!-- Column 2: Extracted Resume Skills & Target Requirements -->
+          <div class="hitl-panel">
+            <div class="hitl-panel-header">
+              <div>
+                <h3 class="hitl-panel-title">Resume &amp; Benchmark Skill Extraction</h3>
+                <p class="hitl-panel-subtitle">Add any skill missed during resume parsing or review matched/required competencies.</p>
+              </div>
+            </div>
+
+            <div class="hitl-add-skill-row">
+              <input
+                type="text"
+                id="hitlAddSkillInput"
+                class="hitl-add-input"
+                placeholder="Add a missed skill from your resume (e.g. Docker, PostgreSQL)..."
+                aria-label="Add missed candidate skill"
+              />
+              <button type="button" class="btn btn-secondary btn-sm" id="hitlAddSkillBtn">
+                <i class="fa-solid fa-plus"></i> Add Skill
+              </button>
+            </div>
+
+            <div class="hitl-subblock">
+              <div class="hitl-subblock-header">
+                <span class="col-heading">Extracted Resume Skills</span>
+                <span class="count-pill" id="hitlCandidateCount">0</span>
+              </div>
+              <div class="hitl-tags-wrap" id="hitlCandidateSkills"></div>
+            </div>
+
+            <div class="hitl-subblock">
+              <div class="hitl-subblock-header">
+                <span class="col-heading">Already Matched Skills</span>
+                <span class="count-pill" id="hitlMatchedCount">0</span>
+              </div>
+              <div class="hitl-tags-wrap" id="hitlMatchedSkills"></div>
+            </div>
+
+            <div class="hitl-subblock">
+              <div class="hitl-subblock-header">
+                <span class="col-heading">Target Requirements</span>
+                <span class="count-pill" id="hitlRequiredCount">0</span>
+              </div>
+              <div class="hitl-tags-wrap" id="hitlRequiredSkills"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hitl-actions-row">
+          <button type="button" class="btn btn-secondary" id="skipHitlBtn">
+            Accept AI Mapping As-Is
+          </button>
+          <button type="button" class="btn btn-primary" id="confirmHitlBtn">
+            <span class="btn-text">
+              <i class="fa-solid fa-check-double"></i> Confirm Skills &amp; Finalize Report
+            </span>
+            <span class="btn-spinner hidden" id="hitlSpinner">
+              <i class="fa-solid fa-circle-notch fa-spin"></i> Updating Report...
+            </span>
+          </button>
         </div>
       </div>
     </section>
@@ -566,37 +670,9 @@
   <footer class="footer">
     <div class="footer-container">
       <div class="footer-brand">
-        <img src="images/SkillBridge Student Growth Logo.png" alt="SkillBridge Logo" class="footer-logo" />
-        <span>SkillBridge Career Intelligence</span>
-      </div>
-      <p class="footer-note">
-        Empowering career growth through diagnostic skill benchmarking and personalized learning sequencing.
-      </p>
-    </div>
-  </footer>
-
-  <!-- Toast Notification Anchor -->
-  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
-
-  <script src="app.js?v=11"></script>
-</body>
-</html>
-
-          <!-- Milestones Timeline Container -->
-          <div class="milestones-stream" id="milestonesStream">
-            <!-- Dynamic Milestones Injected Here -->
-          </div>
+        <div class="footer-logo-wrapper">
+          <img src="images/Mint Graduation Bridge Icon.png" alt="SkillBridge Logo" class="footer-logo" />
         </div>
-      </div>
-    </section>
-
-  </main>
-
-  <!-- Footer -->
-  <footer class="footer">
-    <div class="footer-container">
-      <div class="footer-brand">
-        <img src="images/SkillBridge Student Growth Logo.png" alt="SkillBridge Logo" class="footer-logo" />
         <span>SkillBridge Career Intelligence</span>
       </div>
       <p class="footer-note">
@@ -608,6 +684,6 @@
   <!-- Toast Notification Anchor -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

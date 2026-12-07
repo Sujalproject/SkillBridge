@@ -30,6 +30,13 @@ class CareerState(TypedDict):
     top_impact_gaps: NotRequired[list[str]]
     proficiency_assessments: NotRequired[list[dict]]
 
+    # Human-in-the-Loop (HITL) review controls & feedback
+    enable_hitl: NotRequired[bool]
+    human_reviewed: NotRequired[bool]
+    user_confirmed_skills: NotRequired[list[str]]
+    user_added_candidate_skills: NotRequired[list[str]]
+    user_removed_required_skills: NotRequired[list[str]]
+
     # Produced by roadmap planning and validation
     learning_priorities: NotRequired[list[str]]
     roadmap: NotRequired[dict]

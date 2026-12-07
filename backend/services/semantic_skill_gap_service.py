@@ -497,7 +497,36 @@ def analyze_skill_gap(
     # Build ordered explanations list
     match_explanations = [match_details[normalize_skill(s)] for s in matched_list if normalize_skill(s) in match_details]
 
-    # --- Calibrated Deterministic Scoring ---
+    match_percentage, scoring_breakdown, top_impact_gaps = _compute_calibrated_scoring(
+        all_required_norm=all_required_norm,
+        matched_norm_set=matched_norm_set,
+        required_norm_map=required_norm_map,
+        missing_list=missing_list,
+        career=career,
+        mandatory_skills=mandatory_skills,
+        preferred_skills=preferred_skills,
+    )
+
+    return {
+        "matched_skills": matched_list,
+        "missing_skills": missing_list,
+        "match_percentage": match_percentage,
+        "match_explanations": match_explanations,
+        "scoring_breakdown": scoring_breakdown,
+        "top_impact_gaps": top_impact_gaps,
+    }
+
+
+def _compute_calibrated_scoring(
+    all_required_norm: set[str],
+    matched_norm_set: set[str],
+    required_norm_map: dict[str, str],
+    missing_list: list[str],
+    career: str = "",
+    mandatory_skills: list[str] | None = None,
+    preferred_skills: list[str] | None = None,
+) -> tuple[int, dict[str, Any], list[str]]:
+    """Compute calibrated match percentage, scoring breakdown, and top impact gaps."""
     scoring_breakdown: dict[str, Any] = {}
     top_impact_gaps: list[str] = []
 
@@ -507,8 +536,8 @@ def analyze_skill_gap(
         clean_pref = [normalize_skill(s) for s in (preferred_skills or []) if s and s.strip()]
 
         # Resolve duplicates: mandatory takes priority
-        mand_set = set(clean_mand)
-        pref_set = set(clean_pref) - mand_set
+        mand_set = set(clean_mand) & all_required_norm
+        pref_set = (set(clean_pref) & all_required_norm) - mand_set
 
         mand_matched = mand_set & matched_norm_set
         pref_matched = pref_set & matched_norm_set
@@ -526,17 +555,15 @@ def analyze_skill_gap(
             w_mand = 1.00
             w_pref = 0.00
             r_mand = len(mand_matched) / len_mand
-            r_pref = 0.0
             final_score = round(r_mand * 100)
         elif len_pref > 0:
             w_mand = 0.00
             w_pref = 1.00
-            r_mand = 0.0
             r_pref = len(pref_matched) / len_pref
             final_score = round(r_pref * 100)
         else:
             final_score = 0
-            w_mand, w_pref, r_mand, r_pref = 0.0, 0.0, 0.0, 0.0
+            w_mand, w_pref = 0.0, 0.0
 
         match_percentage = max(0, min(100, final_score))
 
@@ -606,6 +633,98 @@ def analyze_skill_gap(
             "total_count": len(all_required_norm),
         }
 
+    return match_percentage, scoring_breakdown, top_impact_gaps
+
+
+def reconcile_skill_gap_with_feedback(
+    student_skills: list[str],
+    required_skills: list[str],
+    prior_matched_skills: list[str],
+    prior_match_explanations: list[dict[str, Any]],
+    confirmed_skills: list[str] | None = None,
+    career: str = "",
+    mandatory_skills: list[str] | None = None,
+    preferred_skills: list[str] | None = None,
+) -> dict[str, Any]:
+    """Recompute skill-gap results incorporating human-confirmed and added candidate skills."""
+    confirmed_skills = confirmed_skills or []
+
+    # Run deterministic matching on the updated student_skills (includes added_candidate_skills)
+    det_result = analyze_skill_gap(
+        student_skills=student_skills,
+        required_skills=required_skills,
+        career=career,
+        mandatory_skills=mandatory_skills,
+        preferred_skills=preferred_skills,
+        use_llm=False,
+    )
+
+    required_norm_map: dict[str, str] = {}
+    for r in required_skills:
+        if r and r.strip():
+            required_norm_map.setdefault(normalize_skill(r), r.strip())
+    all_required_norm = set(required_norm_map.keys())
+
+    matched_norm_set: set[str] = {normalize_skill(s) for s in det_result["matched_skills"]}
+    explanation_by_norm: dict[str, dict[str, Any]] = {
+        normalize_skill(exp["skill"]): exp
+        for exp in det_result.get("match_explanations", [])
+        if exp and exp.get("skill")
+    }
+
+    # Preserve prior LLM semantic matches that are still in required_skills
+    prior_exp_map = {
+        normalize_skill(exp["skill"]): exp
+        for exp in (prior_match_explanations or [])
+        if exp and exp.get("skill")
+    }
+    for s in prior_matched_skills or []:
+        k = normalize_skill(s)
+        if k in all_required_norm and k not in matched_norm_set:
+            matched_norm_set.add(k)
+            if k in prior_exp_map:
+                explanation_by_norm[k] = prior_exp_map[k]
+
+    # Apply explicit human-confirmed skills from missing_skills
+    confirmed_norm_set: set[str] = set()
+    for s in confirmed_skills:
+        if s and s.strip():
+            k = normalize_skill(s)
+            if k in all_required_norm:
+                matched_norm_set.add(k)
+                confirmed_norm_set.add(k)
+                explanation_by_norm[k] = {
+                    "skill": required_norm_map[k],
+                    "match_type": "human_verified",
+                    "matched_by": "Confirmed by candidate during Human-in-the-Loop review",
+                    "confidence": "confirmed",
+                }
+
+    missing_norm_set = all_required_norm - matched_norm_set
+    matched_list = sorted(
+        [required_norm_map[k] for k in matched_norm_set if k in required_norm_map],
+        key=lambda x: x.lower(),
+    )
+    missing_list = sorted(
+        [required_norm_map[k] for k in missing_norm_set if k in required_norm_map],
+        key=lambda x: x.lower(),
+    )
+    match_explanations = [
+        explanation_by_norm[normalize_skill(s)]
+        for s in matched_list
+        if normalize_skill(s) in explanation_by_norm
+    ]
+
+    match_percentage, scoring_breakdown, top_impact_gaps = _compute_calibrated_scoring(
+        all_required_norm=all_required_norm,
+        matched_norm_set=matched_norm_set,
+        required_norm_map=required_norm_map,
+        missing_list=missing_list,
+        career=career,
+        mandatory_skills=mandatory_skills,
+        preferred_skills=preferred_skills,
+    )
+
     return {
         "matched_skills": matched_list,
         "missing_skills": missing_list,
@@ -613,4 +732,5 @@ def analyze_skill_gap(
         "match_explanations": match_explanations,
         "scoring_breakdown": scoring_breakdown,
         "top_impact_gaps": top_impact_gaps,
+        "confirmed_norm_set": confirmed_norm_set,
     }

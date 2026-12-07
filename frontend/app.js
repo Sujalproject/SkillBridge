@@ -23,6 +23,11 @@ const state = {
   activeSkillFilter: "all",
   skillSearchTerm: "",
   checkedTopics: new Set(),
+  hitlThreadId: null,
+  hitlReviewData: null,
+  hitlConfirmedSkills: new Set(),
+  hitlAddedCandidateSkills: [],
+  hitlRemovedRequiredSkills: new Set(),
 };
 
 // Storage Keys for Controlled Persistence
@@ -31,6 +36,7 @@ const STORAGE_KEYS = {
   SERVER_BOOT_ID: "skillbridge_server_boot_id",
   SESSION_ANALYSIS: "skillbridge_session_analysis",
   SESSION_ROADMAP: "skillbridge_session_roadmap",
+  SESSION_HITL: "skillbridge_session_hitl",
   PREFIX_TOPICS: "skillbridge_topics_",
 };
 
@@ -125,12 +131,31 @@ const elements = {
   removeFileBtn: document.getElementById("removeFileBtn"),
   submitBtn: document.getElementById("submitBtn"),
   submitSpinner: document.getElementById("submitSpinner"),
+  hitlToggle: document.getElementById("hitlToggle"),
 
   stepperSection: document.getElementById("stepperSection"),
   stepperStatusText: document.getElementById("stepperStatusText"),
   step1: document.getElementById("step1"),
   step2: document.getElementById("step2"),
   step3: document.getElementById("step3"),
+
+  hitlReviewSection: document.getElementById("hitlReviewSection"),
+  hitlMetaRole: document.getElementById("hitlMetaRole"),
+  hitlMetaFile: document.getElementById("hitlMetaFile"),
+  hitlInitialScore: document.getElementById("hitlInitialScore"),
+  hitlConfirmedCount: document.getElementById("hitlConfirmedCount"),
+  hitlMissingList: document.getElementById("hitlMissingList"),
+  hitlAddSkillInput: document.getElementById("hitlAddSkillInput"),
+  hitlAddSkillBtn: document.getElementById("hitlAddSkillBtn"),
+  hitlCandidateCount: document.getElementById("hitlCandidateCount"),
+  hitlCandidateSkills: document.getElementById("hitlCandidateSkills"),
+  hitlMatchedCount: document.getElementById("hitlMatchedCount"),
+  hitlMatchedSkills: document.getElementById("hitlMatchedSkills"),
+  hitlRequiredCount: document.getElementById("hitlRequiredCount"),
+  hitlRequiredSkills: document.getElementById("hitlRequiredSkills"),
+  skipHitlBtn: document.getElementById("skipHitlBtn"),
+  confirmHitlBtn: document.getElementById("confirmHitlBtn"),
+  hitlSpinner: document.getElementById("hitlSpinner"),
 
   dashboardSection: document.getElementById("dashboardSection"),
   metaRoleText: document.getElementById("metaRoleText"),
@@ -195,12 +220,13 @@ document.addEventListener("DOMContentLoaded", () => {
   loadCareers();
   initDropzone();
   initFormListeners();
+  initHitlListeners();
   initFilterListeners();
   initRoadmapListeners();
 });
 
 function initTheme() {
-  let mode = "system";
+  let mode = "dark";
   try {
     const saved = localStorage.getItem(STORAGE_KEYS.THEME);
     if (saved === "light" || saved === "dark" || saved === "system") {
@@ -214,7 +240,7 @@ function initTheme() {
   const themeBtns = document.querySelectorAll(".theme-select-btn");
   themeBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
-      const selectedMode = btn.getAttribute("data-theme-mode") || "system";
+      const selectedMode = btn.getAttribute("data-theme-mode") || "dark";
       applyThemeMode(selectedMode);
       try {
         localStorage.setItem(STORAGE_KEYS.THEME, selectedMode);
@@ -225,9 +251,9 @@ function initTheme() {
   // Preserve compatibility with elements.themeToggleBtn (cycles through light -> dark -> system)
   if (elements.themeToggleBtn) {
     elements.themeToggleBtn.addEventListener("click", () => {
-      let currentMode = "system";
+      let currentMode = "dark";
       try {
-        currentMode = localStorage.getItem(STORAGE_KEYS.THEME) || "system";
+        currentMode = localStorage.getItem(STORAGE_KEYS.THEME) || "dark";
       } catch (_) {}
 
       let nextMode = "light";
@@ -246,9 +272,9 @@ function initTheme() {
   if (window.matchMedia) {
     const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
     const handler = () => {
-      let currentMode = "system";
+      let currentMode = "dark";
       try {
-        currentMode = localStorage.getItem(STORAGE_KEYS.THEME) || "system";
+        currentMode = localStorage.getItem(STORAGE_KEYS.THEME) || "dark";
       } catch (_) {}
       if (currentMode === "system") {
         applyThemeMode("system", false);
@@ -305,6 +331,14 @@ function applyTheme(isDark) {
 }
 
 function initRestoredState() {
+  const savedHitl = safeSessionGet(STORAGE_KEYS.SESSION_HITL);
+  if (savedHitl && savedHitl.threadId && savedHitl.reviewData) {
+    state.hitlThreadId = savedHitl.threadId;
+    state.hitlReviewData = savedHitl.reviewData;
+    renderHitlReview(savedHitl.reviewData);
+    return;
+  }
+
   const savedAnalysis = safeSessionGet(STORAGE_KEYS.SESSION_ANALYSIS);
   if (savedAnalysis && typeof savedAnalysis === "object") {
     state.analysisResult = savedAnalysis;
@@ -343,7 +377,9 @@ async function checkBackendHealth() {
             // Clear previous session data for a 100% fresh start
             safeSessionRemove(STORAGE_KEYS.SESSION_ANALYSIS);
             safeSessionRemove(STORAGE_KEYS.SESSION_ROADMAP);
+            safeSessionRemove(STORAGE_KEYS.SESSION_HITL);
             safeSessionSet(STORAGE_KEYS.SERVER_BOOT_ID, data.boot_id);
+            if (elements.hitlReviewSection) elements.hitlReviewSection.classList.add("hidden");
             if (elements.dashboardSection) elements.dashboardSection.classList.add("hidden");
             if (elements.roadmapDisplayWrapper) elements.roadmapDisplayWrapper.classList.add("hidden");
           } else {
@@ -562,13 +598,17 @@ async function runAnalysis(career, file, jobDescription = null) {
 
   // Show Stepper
   elements.stepperSection.classList.remove("hidden");
+  if (elements.hitlReviewSection) elements.hitlReviewSection.classList.add("hidden");
   elements.dashboardSection.classList.add("hidden");
   elements.roadmapDisplayWrapper.classList.add("hidden");
   setStepperStep(1, "Extracting text from resume...");
 
+  const enableHitl = elements.hitlToggle ? Boolean(elements.hitlToggle.checked) : false;
+
   const formData = new FormData();
   formData.append("career", career);
   formData.append("file", file);
+  formData.append("enable_hitl", enableHitl ? "true" : "false");
   if (jobDescription) {
     formData.append("job_description", jobDescription);
   }
@@ -605,11 +645,36 @@ async function runAnalysis(career, file, jobDescription = null) {
     }
 
     const data = await response.json();
+
+    if (data.status === "awaiting_review" && data.thread_id && data.review_data) {
+      state.hitlThreadId = data.thread_id;
+      state.hitlReviewData = data.review_data;
+      state.hitlConfirmedSkills = new Set();
+      state.hitlAddedCandidateSkills = [];
+      state.hitlRemovedRequiredSkills = new Set();
+      safeSessionSet(STORAGE_KEYS.SESSION_HITL, {
+        threadId: data.thread_id,
+        reviewData: data.review_data,
+      });
+      safeSessionRemove(STORAGE_KEYS.SESSION_ROADMAP);
+      state.roadmapData = null;
+      renderHitlReview(data.review_data);
+      showToast("Initial mapping ready — verify your skills before finalizing the report.", "info");
+
+      setTimeout(() => {
+        if (elements.hitlReviewSection) {
+          elements.hitlReviewSection.scrollIntoView({ behavior: "smooth" });
+        }
+      }, 200);
+      return;
+    }
+
+    safeSessionRemove(STORAGE_KEYS.SESSION_HITL);
+    state.hitlThreadId = null;
+    state.hitlReviewData = null;
     state.analysisResult = data;
     safeSessionSet(STORAGE_KEYS.SESSION_ANALYSIS, data);
-    try {
-      sessionStorage.removeItem(STORAGE_KEYS.SESSION_ROADMAP);
-    } catch (_) {}
+    safeSessionRemove(STORAGE_KEYS.SESSION_ROADMAP);
     state.roadmapData = null;
     elements.roadmapDisplayWrapper.classList.add("hidden");
     renderDashboard(data);
@@ -627,6 +692,264 @@ async function runAnalysis(career, file, jobDescription = null) {
     elements.submitSpinner.classList.add("hidden");
     elements.submitBtn.querySelector(".btn-text").classList.remove("hidden");
     elements.stepperSection.classList.add("hidden");
+  }
+}
+
+// ============================================================================
+// Human-in-the-Loop (HITL) Skill Verification
+// ============================================================================
+
+function initHitlListeners() {
+  if (elements.hitlAddSkillBtn && elements.hitlAddSkillInput) {
+    const addCustomSkill = () => {
+      const raw = elements.hitlAddSkillInput.value.trim();
+      if (!raw) return;
+
+      const existingLower = new Set([
+        ...((state.hitlReviewData?.profile?.skills || []).map((s) => s.toLowerCase().trim())),
+        ...state.hitlAddedCandidateSkills.map((s) => s.toLowerCase().trim()),
+      ]);
+
+      if (existingLower.has(raw.toLowerCase())) {
+        showToast(`"${raw}" is already in your candidate skills list.`, "info");
+        elements.hitlAddSkillInput.value = "";
+        return;
+      }
+
+      state.hitlAddedCandidateSkills.push(raw);
+      elements.hitlAddSkillInput.value = "";
+      renderHitlReviewLists();
+    };
+
+    elements.hitlAddSkillBtn.addEventListener("click", addCustomSkill);
+    elements.hitlAddSkillInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        addCustomSkill();
+      }
+    });
+  }
+
+  if (elements.confirmHitlBtn) {
+    elements.confirmHitlBtn.addEventListener("click", () => submitHitlDecision(false));
+  }
+
+  if (elements.skipHitlBtn) {
+    elements.skipHitlBtn.addEventListener("click", () => submitHitlDecision(true));
+  }
+}
+
+function renderHitlReview(reviewData) {
+  if (!elements.hitlReviewSection || !reviewData) return;
+
+  elements.hitlReviewSection.classList.remove("hidden");
+  if (elements.hitlMetaRole) {
+    elements.hitlMetaRole.textContent = reviewData.career || state.selectedCareer || "Target Role";
+  }
+  if (elements.hitlMetaFile) {
+    elements.hitlMetaFile.textContent = reviewData.filename || state.selectedFile?.name || "Resume";
+  }
+  if (elements.hitlInitialScore) {
+    elements.hitlInitialScore.textContent = `${reviewData.match_percentage || 0}%`;
+  }
+
+  renderHitlReviewLists();
+}
+
+function renderHitlReviewLists() {
+  const data = state.hitlReviewData;
+  if (!data) return;
+
+  const missingSkills = data.missing_skills || [];
+  const matchedSkills = data.matched_skills || [];
+  const baseCandidateSkills = data.profile?.skills || [];
+  const requiredSkills = data.required_skills || [];
+
+  // 1. Missing Skills Checklist
+  if (elements.hitlConfirmedCount) {
+    elements.hitlConfirmedCount.textContent = `${state.hitlConfirmedSkills.size} confirmed`;
+  }
+  if (elements.hitlMissingList) {
+    elements.hitlMissingList.innerHTML = "";
+    if (missingSkills.length === 0) {
+      elements.hitlMissingList.innerHTML =
+        '<div class="extraction-empty-state"><i class="fa-solid fa-circle-check"></i> No missing skills detected — all benchmark requirements matched.</div>';
+    } else {
+      missingSkills.forEach((skill) => {
+        const isConfirmed = state.hitlConfirmedSkills.has(skill);
+        const label = document.createElement("label");
+        label.className = `hitl-missing-item ${isConfirmed ? "confirmed" : ""}`;
+        label.innerHTML = `
+          <span class="hitl-missing-left">
+            <input type="checkbox" class="hitl-missing-checkbox" ${isConfirmed ? "checked" : ""} />
+            <span>${escapeHtml(skill)}</span>
+          </span>
+          <span class="hitl-missing-hint">${isConfirmed ? "I have this skill" : "Mark if you have this"}</span>
+        `;
+        const checkbox = label.querySelector(".hitl-missing-checkbox");
+        checkbox.addEventListener("change", () => {
+          if (checkbox.checked) {
+            state.hitlConfirmedSkills.add(skill);
+          } else {
+            state.hitlConfirmedSkills.delete(skill);
+          }
+          renderHitlReviewLists();
+        });
+        elements.hitlMissingList.appendChild(label);
+      });
+    }
+  }
+
+  // 2. Extracted Candidate Skills + User Added
+  const allCandidateSkills = [...baseCandidateSkills, ...state.hitlAddedCandidateSkills];
+  if (elements.hitlCandidateCount) {
+    elements.hitlCandidateCount.textContent = `${allCandidateSkills.length}`;
+  }
+  if (elements.hitlCandidateSkills) {
+    elements.hitlCandidateSkills.innerHTML = "";
+    if (allCandidateSkills.length === 0) {
+      elements.hitlCandidateSkills.innerHTML = '<span class="text-muted">No skills extracted.</span>';
+    } else {
+      allCandidateSkills.forEach((skill) => {
+        const isAddedByUser = state.hitlAddedCandidateSkills.includes(skill);
+        const tag = document.createElement("span");
+        tag.className = `extraction-tag ${isAddedByUser ? "matched hitl-tag-removable" : ""}`;
+        tag.innerHTML = `${escapeHtml(skill)}`;
+        if (isAddedByUser) {
+          const removeBtn = document.createElement("button");
+          removeBtn.type = "button";
+          removeBtn.className = "hitl-tag-remove-btn";
+          removeBtn.title = "Remove added skill";
+          removeBtn.setAttribute("aria-label", `Remove ${skill}`);
+          removeBtn.innerHTML = "&times;";
+          removeBtn.addEventListener("click", () => {
+            state.hitlAddedCandidateSkills = state.hitlAddedCandidateSkills.filter((s) => s !== skill);
+            renderHitlReviewLists();
+          });
+          tag.appendChild(removeBtn);
+        }
+        elements.hitlCandidateSkills.appendChild(tag);
+      });
+    }
+  }
+
+  // 3. Already Matched Skills
+  if (elements.hitlMatchedCount) {
+    elements.hitlMatchedCount.textContent = `${matchedSkills.length}`;
+  }
+  if (elements.hitlMatchedSkills) {
+    elements.hitlMatchedSkills.innerHTML = "";
+    if (matchedSkills.length === 0) {
+      elements.hitlMatchedSkills.innerHTML = '<span class="text-muted">None matched yet.</span>';
+    } else {
+      matchedSkills.forEach((skill) => {
+        const tag = document.createElement("span");
+        tag.className = "extraction-tag matched";
+        tag.innerHTML = `<i class="fa-solid fa-check"></i> ${escapeHtml(skill)}`;
+        elements.hitlMatchedSkills.appendChild(tag);
+      });
+    }
+  }
+
+  // 4. Target Required Skills (removable if JD extraction caught noise)
+  const activeRequired = requiredSkills.filter((s) => !state.hitlRemovedRequiredSkills.has(s));
+  if (elements.hitlRequiredCount) {
+    elements.hitlRequiredCount.textContent = `${activeRequired.length}`;
+  }
+  if (elements.hitlRequiredSkills) {
+    elements.hitlRequiredSkills.innerHTML = "";
+    requiredSkills.forEach((skill) => {
+      if (state.hitlRemovedRequiredSkills.has(skill)) return;
+      const tag = document.createElement("span");
+      tag.className = "extraction-tag hitl-tag-removable";
+      tag.textContent = skill;
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "hitl-tag-remove-btn";
+      removeBtn.title = "Ignore this requirement";
+      removeBtn.setAttribute("aria-label", `Remove requirement ${skill}`);
+      removeBtn.innerHTML = "&times;";
+      removeBtn.addEventListener("click", () => {
+        state.hitlRemovedRequiredSkills.add(skill);
+        renderHitlReviewLists();
+      });
+      tag.appendChild(removeBtn);
+      elements.hitlRequiredSkills.appendChild(tag);
+    });
+  }
+}
+
+async function submitHitlDecision(skipAdjustments = false) {
+  if (!state.hitlThreadId) {
+    showToast("Review session expired. Please run the analysis again.", "error");
+    return;
+  }
+
+  if (elements.confirmHitlBtn) {
+    elements.confirmHitlBtn.disabled = true;
+    if (elements.hitlSpinner) elements.hitlSpinner.classList.remove("hidden");
+    const btnText = elements.confirmHitlBtn.querySelector(".btn-text");
+    if (btnText) btnText.classList.add("hidden");
+  }
+  if (elements.skipHitlBtn) elements.skipHitlBtn.disabled = true;
+
+  const payload = {
+    thread_id: state.hitlThreadId,
+    confirmed_skills: skipAdjustments ? [] : Array.from(state.hitlConfirmedSkills),
+    added_candidate_skills: skipAdjustments ? [] : state.hitlAddedCandidateSkills,
+    removed_required_skills: skipAdjustments ? [] : Array.from(state.hitlRemovedRequiredSkills),
+  };
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/career-agent/analyze/resume`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      let errorDetail = `Could not finalize report (${response.status})`;
+      try {
+        const err = await response.json();
+        errorDetail = formatApiError(err, errorDetail);
+      } catch (_) {}
+      throw new Error(errorDetail);
+    }
+
+    const data = await response.json();
+    safeSessionRemove(STORAGE_KEYS.SESSION_HITL);
+    state.hitlThreadId = null;
+    state.hitlReviewData = null;
+    state.analysisResult = data;
+    safeSessionSet(STORAGE_KEYS.SESSION_ANALYSIS, data);
+    safeSessionRemove(STORAGE_KEYS.SESSION_ROADMAP);
+    state.roadmapData = null;
+
+    if (elements.hitlReviewSection) elements.hitlReviewSection.classList.add("hidden");
+    elements.roadmapDisplayWrapper.classList.add("hidden");
+    renderDashboard(data);
+
+    const verifiedCount = (data.human_verified_skills || []).length;
+    showToast(
+      verifiedCount > 0
+        ? `Diagnostic updated with ${verifiedCount} verified skill(s)!`
+        : "Diagnostic report finalized!",
+      "success"
+    );
+
+    setTimeout(() => {
+      elements.dashboardSection.scrollIntoView({ behavior: "smooth" });
+    }, 200);
+  } catch (err) {
+    showToast(getErrorMessage(err, "Failed to finalize review."), "error");
+  } finally {
+    if (elements.confirmHitlBtn) {
+      elements.confirmHitlBtn.disabled = false;
+      if (elements.hitlSpinner) elements.hitlSpinner.classList.add("hidden");
+      const btnText = elements.confirmHitlBtn.querySelector(".btn-text");
+      if (btnText) btnText.classList.remove("hidden");
+    }
+    if (elements.skipHitlBtn) elements.skipHitlBtn.disabled = false;
   }
 }
 
@@ -947,6 +1270,9 @@ function renderSkillsCloud() {
       } else if (tier === "academic") {
         tierLabel = "Course";
         tierIcon = "fa-book-open";
+      } else if (tier === "user_confirmed") {
+        tierLabel = "Verified";
+        tierIcon = "fa-user-check";
       }
 
       badgeHtml = `<span class="evidence-badge tier-${tier}"><i class="fa-solid ${tierIcon}"></i> ${tierLabel}</span>`;
@@ -981,9 +1307,10 @@ function showEvidenceInspector(skillName, prof, skillType) {
     else if (tier === "project") tierHuman = "Practical Project Implementation";
     else if (tier === "internship") tierHuman = "Internship Experience";
     else if (tier === "academic") tierHuman = "Academic Coursework";
+    else if (tier === "user_confirmed") tierHuman = "Candidate Verified (Human-in-the-Loop)";
 
     elements.evidenceTierPill.textContent = `${conf} • ${tierHuman}`;
-    elements.evidenceTierPill.style.color = (tier === "professional" || tier === "project") ? "var(--tint-green-text)" : "var(--tint-indigo-text)";
+    elements.evidenceTierPill.style.color = (tier === "professional" || tier === "project" || tier === "user_confirmed") ? "var(--tint-green-text)" : "var(--tint-indigo-text)";
     elements.evidenceQuoteText.textContent = prof.supporting_evidence
       ? `"${prof.supporting_evidence}"`
       : "Verified across candidate profile credentials.";
