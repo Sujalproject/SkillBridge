@@ -42,6 +42,7 @@ SkillBridge helps students and job seekers understand how their demonstrated ski
 | 🎯 **Career benchmarking** | Compares candidate skills against locally maintained career profiles. |
 | 📝 **Custom job-description analysis** | Extracts role context, seniority, mandatory skills, and preferred skills from a pasted job description. |
 | 🧠 **Semantic skill matching** | Combines normalized exact matching, competency relationships, and LLM-assisted evaluation rather than relying only on keyword overlap. |
+| 🙋 **Human-in-the-Loop (HITL) verification** | Pauses the LangGraph workflow so candidates can confirm skills, add skills missed by resume parsing, or remove irrelevant requirements before the report is finalized. |
 | 🔎 **Evidence inspection** | Shows the resume evidence behind matched skills and classifies the evidence by source. |
 | 🧩 **Skill-gap diagnosis** | Separates matched and missing requirements, explains matches, and highlights high-impact gaps. |
 | 🗺️ **Personalized learning roadmap** | Generates sequential milestones, topics, hands-on projects, estimated effort, and learning resources for priority gaps. |
@@ -64,10 +65,16 @@ flowchart TD
     H --> I[LLM Semantic Evaluation]
     I --> J[Scoring & Match Explanations]
     J --> K[Evidence-Based Proficiency Assessment]
-    K --> L[Career Readiness Dashboard]
-    L --> M[Generate Learning Roadmap]
-    M --> N[Milestones, Projects & Resources]
-    N --> O[Excel Export]
+    K --> L{HITL enabled?}
+    L -->|Yes| R[Pause for Candidate Review]
+    R --> S[Confirm / Add / Remove Skills]
+    S --> T[Reconcile Matches, Gaps & Score]
+    L -->|No| U[Finalize Diagnostic]
+    T --> U
+    U --> V[Career Readiness Dashboard]
+    V --> W[Generate Learning Roadmap]
+    W --> X[Milestones, Projects & Resources]
+    X --> Y[Excel Export]
 ```
 
 ### Skill-matching pipeline
@@ -93,8 +100,21 @@ For matched skills, SkillBridge inspects resume context and assigns an evidence 
 | **Academic** | Skill appears in education or coursework context. |
 | **Mentioned** | Skill appears in the skills inventory without supporting narrative. |
 | **Insufficient evidence** | The resume does not provide direct contextual evidence. |
+| **User confirmed** | The candidate explicitly confirmed or added the skill during the HITL review step. |
 
-The assessment also returns a qualitative confidence label and a short supporting-evidence excerpt. It does not invent years of experience or numerical proficiency ratings.
+The assessment also returns a qualitative confidence label and a short supporting-evidence excerpt. It does not invent years of experience or numerical proficiency ratings. Skills explicitly confirmed or added by the candidate during HITL review receive a separate `user_confirmed` evidence tier, making candidate-provided verification distinguishable from evidence extracted from the resume.
+
+### Human-in-the-Loop skill verification
+
+When enabled, SkillBridge pauses the LangGraph analysis after the initial skill-gap and evidence assessment. The candidate can review the extracted profile and target requirements before the final diagnostic is produced.
+
+- **Confirm missing skills:** mark a skill as already known when the resume parser or semantic matcher missed it.
+- **Add candidate skills:** add a skill that exists in the candidate's background but was not extracted from the resume.
+- **Remove requirements:** exclude an irrelevant or incorrectly extracted target requirement from the comparison.
+- **Reconcile the analysis:** recompute matched skills, missing skills, explanations, proficiency evidence, and the readiness score using the submitted feedback.
+- **Continue without edits:** accept the initial AI mapping as-is.
+
+The workflow uses LangGraph's `interrupt` / `Command(resume=...)` pattern and a `MemorySaver` checkpointer keyed by a generated thread ID. The review is optional and can be disabled for a direct analysis flow. Review state is held in process memory; it is not durable across backend restarts.
 
 ## 🖥️ Product experience
 
@@ -103,6 +123,7 @@ The browser interface is served by the FastAPI application and includes:
 - A **standard-role / custom-JD switcher** with dynamically loaded career options and quick-select role chips.
 - A drag-and-drop **PDF/DOCX resume upload** area with file validation and an analysis progress stepper.
 - A **career-readiness dashboard** with match percentage, matched/missing counts, and a side-by-side candidate-versus-benchmark skill view.
+- An optional **Human-in-the-Loop review step** that displays unmatched skills, extracted candidate skills, matched skills, and target requirements; candidates can confirm, add, or remove skills before finalizing the diagnostic.
 - Searchable and filterable skill results, plus an **evidence inspector** for matched skills.
 - Candidate profile and experience timeline sections.
 - A roadmap workspace with milestone cards, difficulty and time estimates, topic checkboxes, project suggestions, and resource links.
@@ -115,7 +136,7 @@ The browser interface is served by the FastAPI application and includes:
 | Layer | Technology | Responsibility |
 |---|---|---|
 | API | **FastAPI** | HTTP endpoints, request validation, uploads, and static frontend serving |
-| Workflow orchestration | **LangGraph** | Resume-to-career-analysis graph and conditional requirement-source routing |
+| Workflow orchestration | **LangGraph** | Resume-to-career-analysis graph, conditional requirement-source routing, and interrupt/resume HITL review |
 | LLM inference | **Groq** | Resume/JD extraction, semantic skill evaluation, and roadmap generation |
 | Validation & schemas | **Pydantic** | Typed request and response models |
 | Resume parsing | **PyMuPDF**, **python-docx** | PDF and DOCX text extraction |
@@ -131,6 +152,8 @@ The browser interface is served by the FastAPI application and includes:
 - Custom job-description input is capped at **10,000 characters**. The extraction workflow identifies job context and separates mandatory and preferred requirements when present.
 - When both mandatory and preferred skill groups are available, custom-JD scoring weights them at **70%** and **30%**. If only one group is available, that group receives the full weight.
 - The semantic matcher uses normalized aliases and deterministic competency relationships before calling the LLM for remaining requirements.
+- HITL review is opt-in at the API level (`enable_hitl`) and enabled by default in the current browser interface. The interactive graph pauses with a per-analysis thread ID, then resumes with candidate feedback.
+- The HITL checkpointer is in-memory (`MemorySaver`): pending review sessions are temporary and are lost when the backend process restarts.
 - Roadmap generation is a separate API workflow. It plans up to **8 priority missing skills** per roadmap and can use Tavily to discover resources; resource search is optional.
 - The backend exposes a `/health` endpoint with a unique boot ID. The frontend uses it to distinguish a normal page refresh from a backend restart.
 
@@ -237,7 +260,8 @@ Open the application and API documentation:
 | `GET` | `/careers/{career_name}/skills` | Retrieve the skill benchmark for a career |
 | `POST` | `/resume/analyze` | Parse and analyze an uploaded resume |
 | `POST` | `/skills/analyze` | Analyze supplied candidate skills against a predefined career profile |
-| `POST` | `/career-agent/analyze` | Run the full resume analysis against a career profile or custom job description |
+| `POST` | `/career-agent/analyze` | Run the full resume analysis against a career profile or custom job description; optionally pause for HITL review with `enable_hitl=true` |
+| `POST` | `/career-agent/analyze/resume` | Resume a paused analysis with confirmed, added, or removed skill feedback using its `thread_id` |
 | `POST` | `/roadmap/generate` | Generate a personalized roadmap for missing skills |
 | `POST` | `/roadmap/export` | Export a roadmap as a styled Excel workbook |
 
@@ -322,7 +346,7 @@ The evaluation runner writes `evaluation/results/evaluation_report.json` by defa
 - **Document support:** PDF and DOCX files are accepted, with a maximum upload size of **5 MB**. Scanned PDFs that contain no readable text are not OCR-processed.
 - **Roadmap scope:** each generated roadmap is limited to the top 8 missing skills to keep the plan focused and within model limits.
 - **External resources:** live resource discovery depends on an optional Tavily API key and service availability.
-- **Persistence:** analysis and roadmap restoration is browser-session based; completed roadmap topics and theme preference use browser local storage. There is no database-backed candidate history.
+- **Persistence:** analysis and roadmap restoration is browser-session based; completed roadmap topics and theme preference use browser local storage. There is no database-backed candidate history. Pending HITL graph checkpoints are stored in process memory and do not survive backend restarts.
 - **Authentication:** user accounts and authentication are not currently included.
 
 ## 🛣️ Potential next steps
